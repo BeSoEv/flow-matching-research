@@ -22,27 +22,31 @@ def sample_vp_batch(x1, beta_min, beta_max, eps=1e-5):
 def train(
         model,
         optimizer,
-        data_sampler,
+        data_iterator,
         batch_sampler,
         loss_fn,
         num_iterations,
-        batch_size,
         device,
+        scheduler=None,
         **kwargs
 ):
     loss_history = []
     model.train()
 
     for itr in range(num_iterations):
-        x1 = data_sampler(batch_size).to(device)
+        x1 = next(data_iterator).to(device)
         t, xt, ut = batch_sampler(x1, **kwargs)
         optimizer.zero_grad()
         loss = loss_fn(model, t, xt, ut)
         loss.backward()
         optimizer.step()
+
+        if scheduler is not None:
+            scheduler.step()
+
         loss_history.append(loss.item())
 
-        if (itr + 1) % 100 == 0:
+        if (itr + 1) % 100 == 0 or itr == 0:
             print(f"itr {itr + 1} / {num_iterations}: loss = {loss.item()}")
 
     return loss_history
