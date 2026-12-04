@@ -24,7 +24,16 @@ class VectorFieldMLP(nn.Module):
 
 
 class VectorFieldUNet(nn.Module):
-    def __init__(self, in_channels=1, model_channels=256):
+    def __init__(
+        self,
+        in_channels=1,
+        model_channels=256,
+        num_res_blocks=2,
+        attention_resolutions=(2,),
+        channel_mult=(1, 2, 2, 2),
+        num_heads=4,
+        num_head_channels=64,
+    ):
         super().__init__()
 
         self.model = UNetModel(
@@ -32,13 +41,40 @@ class VectorFieldUNet(nn.Module):
             in_channels=in_channels,
             model_channels=model_channels,
             out_channels=in_channels,
-            num_res_blocks=2,
-            attention_resolutions=(2,),
+            num_res_blocks=num_res_blocks,
+            attention_resolutions=attention_resolutions,
             dropout=0.0,
-            channel_mult=(1, 2, 2, 2),
-            num_heads=4,
-            num_head_channels=64
+            channel_mult=channel_mult,
+            num_heads=num_heads,
+            num_head_channels=num_head_channels,
         )
 
     def forward(self, t, x):
-        return self.model(x, t)
+        return self.model(x, t * 1000.0)
+
+
+
+class VectorFieldCNN(nn.Module):
+    def __init__(self, in_channels=1, hidden_channels=32):
+        super().__init__()
+
+        self.model = nn.Sequential(
+            nn.Conv2d(in_channels + 1, hidden_channels, kernel_size=3, padding=1),
+            nn.ReLU(),
+
+            nn.Conv2d(hidden_channels, hidden_channels, kernel_size=3, padding=1),
+            nn.ReLU(),
+
+            nn.Conv2d(hidden_channels, in_channels, kernel_size=3, padding=1)
+        )
+
+    def forward(self, t, x):
+        batch_size, _, height, width = x.shape
+
+        # Представляем время дополнительным каналом
+        t = t.reshape(batch_size, 1, 1, 1)
+        t = t.expand(batch_size, 1, height, width)
+
+        x = torch.cat([x, t], dim=1)
+
+        return self.model(x)
